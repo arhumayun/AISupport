@@ -4,7 +4,7 @@ The UOWD AI Support Assistant is a reproducible student-and-staff support system
 
 ## Demo video
 
-Not available yet. The final submission will include a public, no-sign-in demo link.
+Demo video coming soon
 
 ## Prerequisites
 
