@@ -280,6 +280,6 @@ institutional SSO, managed secrets, multi-node availability, or automatic rollba
 ## Team and contributions
 
 - Saima Farooq: Assessment 2 solution architecture and project owner.
-- Additional team members: add names and specific code, documentation, testing, demo, and presentation contributions before submission.
+- Additional team members: Ali Raza, Razeen Naseer, Mohammed Sohaib
 
 The Git history and this section must agree before the final assessment submission.
