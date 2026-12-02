@@ -1,10 +1,16 @@
 # UOWD AI Support Assistant
 
+TEAM MEMBERS
+- Mohammad Sohaib
+- Ali Humayun
+- Saima Farooq
+- Razeen Naseer
+
 The UOWD AI Support Assistant is a reproducible student-and-staff support system combining supervised department routing, permission-filtered RAG, controlled agent tools, and observable container deployment. The repository implements **Phases 1–5**: a UV-managed FastAPI foundation, independent department routers and RAG releases, an authenticated LangGraph/Ollama chatbot, and a Docker Compose/Prometheus/Grafana deployment.
 
 ## Demo video
 
-Not available yet. The final submission will include a public, no-sign-in demo link.
+Demo video coming soon
 
 ## Prerequisites
 
@@ -295,6 +301,6 @@ institutional SSO, managed secrets, multi-node availability, or automatic rollba
 ## Team and contributions
 
 - Saima Farooq: Assessment 2 solution architecture and project owner.
-- Additional team members: add names and specific code, documentation, testing, demo, and presentation contributions before submission.
+- Additional team members: Ali Raza, Razeen Naseer, Mohammed Sohaib
 
 The Git history and this section must agree before the final assessment submission.
