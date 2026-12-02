@@ -4,23 +4,23 @@ set -euo pipefail
 users="${1:-30}"
 duration="${2:-3m}"
 profile="${3:-router}"
-context="kind-uowd-ai"
 namespace="ai-support"
 deployment="ai-support-api"
-output_dir="artifacts/performance/kind-scaling"
+output_dir="artifacts/performance/kubernetes-scaling"
 
 if [[ -f .env ]]; then
   set -a
   source .env
   set +a
 fi
+context="${AI_SUPPORT_KUBERNETES_CONTEXT:-docker-desktop}"
 if [[ -z "${AI_SUPPORT_DEMO_LOGIN_CODE:-}" ]]; then
   echo "AI_SUPPORT_DEMO_LOGIN_CODE must be exported or present in .env." >&2
   exit 2
 fi
 
 mkdir -p "$output_dir"
-export AI_SUPPORT_LOAD_HOST=http://127.0.0.1:28000
+export AI_SUPPORT_LOAD_HOST="${AI_SUPPORT_KUBERNETES_API_URL:-http://127.0.0.1:8000}"
 export AI_SUPPORT_LOAD_WAIT_MIN="${AI_SUPPORT_LOAD_WAIT_MIN:-0.05}"
 export AI_SUPPORT_LOAD_WAIT_MAX="${AI_SUPPORT_LOAD_WAIT_MAX:-0.20}"
 
@@ -67,12 +67,13 @@ if (( ready_replicas < 3 )); then
   echo "HPA did not produce three ready replicas within 180 seconds." >&2
   exit 1
 fi
+./scripts/run_load_test.sh 6 15s "$profile" "$output_dir/warmup" >/dev/null
 ./scripts/run_load_test.sh "$users" "$duration" "$profile" \
   "$output_dir/three-replica-steady"
 
 echo "Observed API instances through the Kubernetes Service:"
 for _ in {1..30}; do
-  curl --fail --silent --show-error --dump-header - http://127.0.0.1:28000/health \
+  curl --fail --silent --show-error --dump-header - "${AI_SUPPORT_LOAD_HOST}/health" \
     --output /dev/null | awk -F': ' 'tolower($1) == "x-ai-support-instance" {print $2}' \
     | tr -d '\r'
 done | sort | uniq -c | tee "$output_dir/instance-distribution.txt"

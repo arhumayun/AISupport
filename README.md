@@ -141,17 +141,18 @@ and approves both routers, builds both PostgreSQL RAG indexes, starts the applic
 services, and runs an authenticated cited-answer acceptance probe. It stops immediately if a gate or
 verification fails.
 
-### Run and scale with local Kubernetes
+### Run and scale with Docker Desktop Kubernetes
 
-Docker Desktop plus kind can run one to three API pods while continuing to use native macOS Ollama:
+Docker Desktop Kubernetes can run one to three visible API pods while continuing to use native
+macOS Ollama. Its built-in kind provisioner is used for local image loading:
 
 ```bash
 ./scripts/bootstrap_kind.sh
 ./scripts/demonstrate_kind_scaling.sh 50 5m router
 ```
 
-The kind endpoints are FastAPI `http://127.0.0.1:28000` and Streamlit
-`http://127.0.0.1:28501`. The demonstration records single-replica, scaling-transition, and warm
+The Kubernetes LoadBalancer endpoints are FastAPI `http://127.0.0.1:8000` and Streamlit
+`http://127.0.0.1:8501`. The demonstration records single-replica, scaling-transition, and warm
 three-replica Locust results and proves traffic distribution with a per-pod response header. See
 `docs/kubernetes-scaling.md` for prerequisites, observation commands, measured results, native
 Ollama limitations, and cleanup.
@@ -249,7 +250,7 @@ curl --fail -X POST http://127.0.0.1:8000/v1/rag/student/search \
 │   ├── router-pipeline.md        # Execution, tracking, reproduction, rollback
 │   ├── implementation-log.md     # Changes from the Assessment 2 design
 │   ├── deployment-monitoring.md  # Compose, telemetry, performance, and rollback
-│   ├── kubernetes-scaling.md      # kind, Locust, HPA threshold, and native Ollama
+│   ├── kubernetes-scaling.md      # Docker Desktop, Locust, HPA, and native Ollama
 │   ├── operations-report.md       # Complete Assessment 3 deployment/operations report
 │   ├── evidence/                  # Tracked DVC, MLflow, Metaflow, and run provenance
 │   └── reference/                # Supplied assessment PDFs
@@ -266,7 +267,7 @@ curl --fail -X POST http://127.0.0.1:8000/v1/rag/student/search \
 ├── tests/rag/                    # RAG policy, adapter, pipeline, and API tests
 ├── tests/router/                 # Router unit, API, and registry tests
 ├── scripts/bootstrap_demo.sh     # One-command clean-clone bootstrap and acceptance
-├── scripts/bootstrap_kind.sh     # Hybrid kind deployment and acceptance
+├── scripts/bootstrap_kind.sh     # Docker Desktop Kubernetes deployment and acceptance
 ├── scripts/run_load_test.sh      # Locust single/concurrent-user test
 ├── scripts/demonstrate_kind_scaling.sh # One-to-three-pod HPA demonstration
 ├── pyproject.toml                # Dependencies and tool configuration
@@ -292,7 +293,8 @@ curl --fail -X POST http://127.0.0.1:8000/v1/rag/student/search \
 - **pytest, HTTPX2, and Ruff** provide automated behavioral, integration, lint, formatting, and coverage checks.
 - **Prometheus and Grafana** collect genuine runtime telemetry and provision a versioned dashboard.
 - **Docker Compose** runs the assessment data/monitoring services with named storage and private networking.
-- **kind/Kubernetes** runs the optional horizontally scaled API and Streamlit demonstration.
+- **Docker Desktop Kubernetes** runs the horizontally scaled API and Streamlit demonstration; its
+  kind provisioner imports the locally built image.
 - **GitHub Actions** repeats the locked installation, quality checks, Compose validation, real image build, non-root assertion, and container health smoke test on pushes and pull requests.
 
 The assessment deployment is single-host and intentionally does not claim production TLS,

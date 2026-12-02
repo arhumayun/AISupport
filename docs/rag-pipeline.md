@@ -76,7 +76,7 @@ When a source document changes:
 6. For the kind deployment, update the runtime ConfigMap with the immutable release ID:
 
    ```bash
-   kubectl --context kind-uowd-ai -n ai-support \
+   kubectl --context docker-desktop -n ai-support \
      patch configmap ai-support-runtime --type merge \
      -p "{\"data\":{\"AI_SUPPORT_STUDENT_RAG_RELEASE\":\"${student_release}\"}}"
    ```
@@ -88,16 +88,16 @@ When a source document changes:
    runtime image so query-time behavior matches the release:
 
    ```bash
-   docker build -t uowd-ai-support:kind .
-   kind load docker-image uowd-ai-support:kind --name uowd-ai
+   docker build -t uowd-ai-support:kubernetes .
+   kind load docker-image uowd-ai-support:kubernetes --name desktop
    ```
 
 8. Restart only the Kubernetes API deployment:
 
    ```bash
-   kubectl --context kind-uowd-ai -n ai-support \
+   kubectl --context docker-desktop -n ai-support \
      rollout restart deployment/ai-support-api
-   kubectl --context kind-uowd-ai -n ai-support \
+   kubectl --context docker-desktop -n ai-support \
      rollout status deployment/ai-support-api --timeout=300s
    ```
 
@@ -119,13 +119,13 @@ docker compose exec -T postgres psql -U ai_support -d ai_support -c \
    GROUP BY r.release_id, r.audience, r.created_at
    ORDER BY r.created_at DESC;"
 
-curl --fail http://127.0.0.1:28000/health
+curl --fail http://127.0.0.1:8000/health
 
 set -a
 source .env
 set +a
 uv run python -m ai_support.deployment.verify \
-  --base-url http://127.0.0.1:28000
+  --base-url http://127.0.0.1:8000
 ```
 
 The pipeline output includes the Metaflow run ID, release ID, gate result, and MLflow run ID. Open

@@ -114,9 +114,9 @@ docker compose run --rm --no-deps api \
 The API pods cache loaded models. Restart them so each replica resolves the new `champion` alias:
 
 ```bash
-kubectl --context kind-uowd-ai -n ai-support \
+kubectl --context docker-desktop -n ai-support \
   rollout restart deployment/ai-support-api
-kubectl --context kind-uowd-ai -n ai-support \
+kubectl --context docker-desktop -n ai-support \
   rollout status deployment/ai-support-api --timeout=300s
 ```
 
@@ -128,8 +128,8 @@ application code, dependencies, or runtime router configuration changed, also re
 kind image before restarting:
 
 ```bash
-docker build -t uowd-ai-support:kind .
-kind load docker-image uowd-ai-support:kind --name uowd-ai
+docker build -t uowd-ai-support:kubernetes .
+kind load docker-image uowd-ai-support:kubernetes --name desktop
 ```
 
 Verify the authenticated vertical slice after the rollout:
@@ -139,7 +139,7 @@ set -a
 source .env
 set +a
 uv run python -m ai_support.deployment.verify \
-  --base-url http://127.0.0.1:28000
+  --base-url http://127.0.0.1:8000
 ```
 
 Replace `student` with `staff` for the independent staff router.

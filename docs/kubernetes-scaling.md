@@ -1,16 +1,19 @@
 # Local Kubernetes Scaling Demonstration
 
-This deployment is an assessment-scale hybrid: kind runs the FastAPI and Streamlit workloads,
-while Docker Compose supplies PostgreSQL/pgvector, MLflow/MinIO, and Mailpit. Ollama runs natively
-on macOS and is reached from the pods through `host.docker.internal`. It is not a production or
-multi-node high-availability design.
+This deployment is an assessment-scale hybrid: Docker Desktop Kubernetes runs the FastAPI and
+Streamlit workloads, while Docker Compose supplies PostgreSQL/pgvector, MLflow/MinIO, and Mailpit.
+Ollama runs natively on macOS and is reached from the pods through `host.docker.internal`. Docker
+Desktop uses its built-in kind provisioner, so the pods are visible in Docker Desktop's Kubernetes
+view under the `ai-support` namespace. This remains a local demonstration, not production high
+availability.
 
 ## Prerequisites
 
 - Docker Desktop with at least 8 GB memory allocated; 10–12 GB is more comfortable for three API
   pods and the data services.
-- kind 0.33.0, `kubectl`, UV, Git, and the native Ollama application. The cluster manifest pins the
-  Kubernetes 1.37.0 node image by digest.
+- Docker Desktop Kubernetes enabled with the kind provisioner, plus kind 0.33.0, `kubectl`, UV, Git,
+  and the native Ollama application. `kubectl config get-contexts` must include `docker-desktop`, and
+  `kind get clusters` must include `desktop`.
 - An installed model matching `AI_SUPPORT_OLLAMA_MODEL`, for example:
 
   ```bash
@@ -31,22 +34,28 @@ From the repository root, run:
 ```
 
 The script validates native Ollama, builds the UV-locked non-root image, starts the Compose data
-plane, creates or updates the `uowd-ai` kind cluster, installs Metrics Server v0.9.1, applies the
-Kubernetes resources, and runs an authenticated routing/RAG/chat acceptance check. Secrets are
-created from `.env` at runtime and are not stored in the manifests.
+plane, loads the image into Docker Desktop's `desktop` cluster, installs Metrics Server v0.9.1,
+applies the Kubernetes resources, and runs an authenticated routing/RAG/chat acceptance check.
+Secrets are created from `.env` at runtime and are not stored in the manifests. When approved
+artifacts already exist, `./scripts/bootstrap_kind.sh --reuse-artifacts` skips pipeline retraining.
 
 Open:
 
-- Streamlit: <http://127.0.0.1:28501>
-- FastAPI health: <http://127.0.0.1:28000/health>
-- FastAPI documentation: <http://127.0.0.1:28000/docs>
+- Streamlit: <http://127.0.0.1:8501>
+- FastAPI health: <http://127.0.0.1:8000/health>
+- FastAPI documentation: <http://127.0.0.1:8000/docs>
+
+Docker Desktop publishes the two `LoadBalancer` Services on localhost. The duplicate Compose API
+and Streamlit services must remain stopped so they do not occupy ports 8000 and 8501.
+Compose Prometheus scrapes the Kubernetes API through `host.docker.internal:8000`, so Grafana keeps
+showing runtime metrics without a duplicate Compose API.
 
 Inspect the deployment and CPU metrics:
 
 ```bash
-kubectl --context kind-uowd-ai -n ai-support get deployment,hpa,pods
-kubectl --context kind-uowd-ai -n ai-support top pods
-kubectl --context kind-uowd-ai -n ai-support describe hpa ai-support-api
+kubectl --context docker-desktop -n ai-support get deployment,hpa,pods -o wide
+kubectl --context docker-desktop -n ai-support top pods
+kubectl --context docker-desktop -n ai-support describe hpa ai-support-api
 ```
 
 ## Run load tests
@@ -71,7 +80,7 @@ The report contains request count/throughput, failures/error rate, and p50/p95 l
 time, capture application CPU and memory with:
 
 ```bash
-kubectl --context kind-uowd-ai -n ai-support top pods --containers
+kubectl --context docker-desktop -n ai-support top pods --containers
 docker stats --no-stream
 ```
 
@@ -86,7 +95,7 @@ Run the repeatable three-stage demonstration:
 In another terminal, show the audience the threshold crossing and new pods:
 
 ```bash
-kubectl --context kind-uowd-ai -n ai-support get hpa,pods -w
+kubectl --context docker-desktop -n ai-support get hpa,pods -w
 ```
 
 The script first fixes the HPA at one replica and records a baseline. It then allows one to three
@@ -101,11 +110,12 @@ to three. Scale-down waits five minutes to avoid oscillation. p95 latency and er
 service-level indicators; this HPA does not scale directly on them. A Prometheus Adapter and custom
 metrics would be required to make latency or queue depth a scaling trigger.
 
-The first verified local run used 20 concurrent users for one minute and observed CPU at 152% of the
-request against the 60% target, followed by a scale from one to three ready pods with no failures.
-Captured three-pod samples ranged from 77 to 469 millicores and 373 to 553 MiB per API pod.
-The one-replica router result was 8,281 requests, 140.11 requests/second, 4 ms p50, and 17 ms p95.
-The warm three-replica result was 8,327 requests, 140.78 requests/second, 5 ms p50, and 12 ms p95.
+The verified Docker Desktop run used 20 concurrent users for one minute and observed CPU at 145% of
+the request against the 60% target, followed by a scale from one to three ready pods with no
+failures. Captured three-pod samples reached 391 millicores and 587 MiB on the busiest API pod. The
+one-replica router result was 8,288 requests, 140.17 requests/second, 5 ms p50, and 14 ms p95. The
+three-replica result was 8,251 requests, 139.55 requests/second, 5 ms p50, and 9 ms p95. Thirty
+Service probes were distributed 11/9/10 across the three replicas.
 The client workload—not the service—limited throughput at that concurrency, so use 50–100 users and
 at least five minutes when demonstrating the throughput ceiling. Preserve the generated files as
 machine-specific evidence; do not present these local figures as production capacity.
@@ -126,16 +136,19 @@ service. Do not infer LLM scalability from the fast router-only result.
 
 Pending email confirmations, message ownership, feedback, and privacy-safe audit events are stored
 in PostgreSQL, so a request may safely reach a different API pod. The deterministic profile SQLite
-database is read-only after pod initialization. The Hugging Face cache uses a single-node kind PVC;
-it is not a multi-node ReadWriteMany storage design.
+database is read-only after pod initialization. The Hugging Face cache uses a ReadWriteOnce local
+PVC. Its node affinity may place all scaled API pods on one Docker Desktop node; it is not a
+multi-node ReadWriteMany storage design.
 
 ## Cleanup and troubleshooting
 
-Delete only the kind compute plane:
+Delete the application workloads without deleting Docker Desktop's Kubernetes cluster:
 
 ```bash
-kind delete cluster --name uowd-ai
+kubectl --context docker-desktop delete namespace ai-support
 ```
+
+Do not run `kind delete cluster --name desktop`; that cluster is managed by Docker Desktop.
 
 Stop the separate data plane without deleting its named volumes:
 
@@ -144,7 +157,7 @@ docker compose down
 ```
 
 - If HPA shows `<unknown>`, wait for Metrics Server, then check
-  `kubectl --context kind-uowd-ai -n kube-system logs deployment/metrics-server`.
+  `kubectl --context docker-desktop -n kube-system logs deployment/metrics-server`.
 - If chat fails, check `curl http://127.0.0.1:11434/api/version`, `ollama list`, and the configured
   model name. There is deliberately no Ollama container.
 - If a pod is pending, increase Docker Desktop memory and inspect `kubectl describe pod`.

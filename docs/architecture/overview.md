@@ -27,17 +27,17 @@ Only components listed as implemented are currently available.
 
 ## Phase 5 deployment architecture
 
-Compose separates the public application edge, a loopback-only admin bridge, and an internal
-backend network. FastAPI,
-Streamlit, PostgreSQL/pgvector, MLflow, MinIO, Mailpit, Prometheus, and Grafana use
-pinned release tags or source commits. PostgreSQL, MinIO, and the application use named
-volumes; MinIO stores MLflow artifacts while PostgreSQL stores its metadata. Prometheus
-scrapes only the API on the private network and Grafana provisions the checked-in dashboard.
+Docker Desktop Kubernetes runs the FastAPI and Streamlit application edge. Docker Compose runs
+PostgreSQL/pgvector, MLflow, MinIO, Mailpit, Prometheus, and Grafana with pinned release tags or
+source commits. PostgreSQL and MinIO use named volumes; MinIO stores MLflow artifacts while
+PostgreSQL stores its metadata. Compose Prometheus reaches the Kubernetes API LoadBalancer through
+`host.docker.internal:8000`, and Grafana provisions the checked-in dashboard.
 
-For the local scaling demonstration, kind runs a NodePort Service in front of one to three non-root
-FastAPI pods. Metrics Server feeds a CPU HorizontalPodAutoscaler. The pods reuse the Compose data
-plane and native macOS Ollama through `host.docker.internal`; Ollama is deliberately not containerized
-or multiplied by API scaling. PostgreSQL holds confirmation and feedback state shared by all pods.
+For the local scaling demonstration, Docker Desktop Kubernetes runs LoadBalancer Services in front
+of one to three non-root FastAPI pods and one Streamlit pod. Metrics Server feeds a CPU
+HorizontalPodAutoscaler. The pods reuse the Compose data plane and native macOS Ollama through
+`host.docker.internal`; Ollama is deliberately not containerized or multiplied by API scaling.
+PostgreSQL holds confirmation and feedback state shared by all pods.
 
 The runtime exports bounded-label request, routing, retrieval, LLM, citation, gap, tool,
 email, model-version, and knowledge-version series. The JSON Lines experiment catalog joins

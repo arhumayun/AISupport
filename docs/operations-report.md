@@ -17,7 +17,7 @@ Browser -> Streamlit -> FastAPI authentication and audience policy
 
 Offline: seeded synthetic data -> DVC -> four Metaflow flows -> MLflow/MinIO
 Runtime: FastAPI metrics -> Prometheus rules/alerts -> provisioned Grafana dashboard
-Scale demo: kind Service -> 1-3 FastAPI pods <- CPU HPA/Metrics Server
+Scale demo: Docker Desktop Service -> 1-3 FastAPI pods <- CPU HPA/Metrics Server
 Storage: PostgreSQL/pgvector, MLflow PostgreSQL metadata, MinIO artifacts, named volumes
 ```
 
@@ -95,14 +95,15 @@ the locally installed model. Locust now provides repeatable single- and multi-us
 profiles, although representative sustained chat measurements remain required before production
 capacity claims.
 
-The optional kind test scaled the API from one to three pods when average CPU reached 152% of the
-configured request against a 60% HPA target. A one-minute 20-user router baseline on one replica
-recorded 8,281 requests, zero failures, 140.11 requests/second, 4 ms p50, and 17 ms p95. With three
-warm replicas, the same client workload recorded 8,327 requests, zero failures, 140.78
-requests/second, 5 ms p50, and 12 ms p95. The load generator limited throughput at 20 users; a
-50-100-user, five-minute run is the documented capacity demonstration. Native Ollama remains one
-shared inference endpoint and is therefore measured separately from router/API scaling. Captured
-three-pod samples ranged from 77 to 469 millicores and 373 to 553 MiB per API pod.
+The Docker Desktop Kubernetes test scaled the API from one to three pods when average CPU reached
+145% of the configured request against a 60% HPA target. A one-minute 20-user router baseline on one
+replica recorded 8,288 requests, zero failures, 140.17 requests/second, 5 ms p50, and 14 ms p95. With
+three replicas, the same client workload recorded 8,251 requests, zero failures, 139.55
+requests/second, 5 ms p50, and 9 ms p95. Thirty Service probes were distributed 11/9/10 across the
+replicas. The client workload limited throughput at 20 users; a 50-100-user, five-minute run is the
+documented capacity demonstration. Native Ollama remains one shared inference endpoint and is
+therefore measured separately from router/API scaling. The busiest captured API sample reached 391
+millicores and 587 MiB.
 
 The clearest measured packaging bottleneck is the 5.34 GB unified image, caused by combining training,
 RAG, and serving dependencies. The first scaling step is to split trainer/indexer and runtime images.
@@ -181,8 +182,8 @@ the project does not invent a cloud price without those inputs.
 
 - Synthetic tickets and tiny RAG benchmarks make the perfect scores optimistic.
 - The groundedness metric is an evidence-term proxy, not expert factual review.
-- The stack is prepared locally rather than reachable beyond one developer machine; kind is a
-  single-node scaling demonstration, not multi-node availability.
+- The stack is prepared locally rather than reachable beyond one developer machine. Docker Desktop
+  provides three local Kubernetes nodes for demonstration, not production availability.
 - Representative sustained chat load, training duration, recovery time, and backup restoration are
   not yet measured.
 - The second embedding profile and CrossEncoder are configurable but lack a recorded comparison run.

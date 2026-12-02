@@ -199,9 +199,6 @@ services:
       - ./deployment/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./deployment/prometheus/rules.yml:/etc/prometheus/rules.yml:ro
       - prometheus-data:/prometheus
-    depends_on:
-      api:
-        condition: service_healthy
     ports:
       - "127.0.0.1:${AI_SUPPORT_PROMETHEUS_PORT:-9090}:9090"
     networks: [backend, admin]

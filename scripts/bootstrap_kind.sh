@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cluster_name="uowd-ai"
-context="kind-${cluster_name}"
 namespace="ai-support"
-image="uowd-ai-support:kind"
+image="uowd-ai-support:kubernetes"
 metrics_server_version="v0.9.1"
+reuse_artifacts=false
+
+if [[ "${1:-}" == "--reuse-artifacts" ]]; then
+  reuse_artifacts=true
+elif [[ -n "${1:-}" ]]; then
+  echo "usage: $0 [--reuse-artifacts]" >&2
+  exit 2
+fi
 
 for command in docker kind kubectl ollama curl uv; do
   if ! command -v "$command" >/dev/null 2>&1; then
@@ -20,6 +26,8 @@ fi
 set -a
 source .env
 set +a
+cluster_name="${AI_SUPPORT_KUBERNETES_CLUSTER_NAME:-desktop}"
+context="${AI_SUPPORT_KUBERNETES_CONTEXT:-docker-desktop}"
 
 required=(
   AI_SUPPORT_SESSION_SECRET
@@ -39,13 +47,13 @@ if grep -Eq '=(change-me|replace-)' .env; then
   exit 2
 fi
 if [[ ! "$AI_SUPPORT_POSTGRES_PASSWORD" =~ ^[A-Za-z0-9._-]+$ ]]; then
-  echo "AI_SUPPORT_POSTGRES_PASSWORD must be URL-safe for the local kind demonstration." >&2
+  echo "AI_SUPPORT_POSTGRES_PASSWORD must be URL-safe for the Kubernetes demonstration." >&2
   exit 2
 fi
 
 model="${AI_SUPPORT_OLLAMA_MODEL:-llama3.1:latest}"
 if ! curl --fail --silent --show-error http://127.0.0.1:11434/api/version >/dev/null; then
-  echo "Start the native Ollama application on macOS before bootstrapping kind." >&2
+  echo "Start the native Ollama application on macOS before bootstrapping Kubernetes." >&2
   exit 2
 fi
 if ! ollama show "$model" >/dev/null 2>&1; then
@@ -62,8 +70,11 @@ fi
 
 docker compose config --quiet
 docker compose build api minio
-docker compose up -d --remove-orphans postgres minio mailpit mlflow
-docker compose run --rm --no-deps api ai-support bootstrap-demo --rows 600
+docker compose up -d --remove-orphans postgres minio mailpit mlflow prometheus grafana
+docker compose stop api streamlit >/dev/null 2>&1 || true
+if [[ "$reuse_artifacts" == false ]]; then
+  docker compose run --rm --no-deps api ai-support bootstrap-demo --rows 600
+fi
 
 student_release="$(docker compose run --rm --no-deps api python -c \
   "from pathlib import Path; from ai_support.rag.pipeline import load_latest_release; print(load_latest_release(Path('/app'), 'student'))" \
@@ -77,8 +88,14 @@ docker build \
   --build-arg "AI_SUPPORT_GIT_DIRTY=${AI_SUPPORT_GIT_DIRTY}" \
   --tag "$image" .
 
+if ! kubectl config get-contexts -o name | grep -qx "$context"; then
+  echo "Kubernetes context '$context' is unavailable. Enable Kubernetes in Docker Desktop." >&2
+  exit 2
+fi
 if ! kind get clusters | grep -qx "$cluster_name"; then
-  kind create cluster --name "$cluster_name" --config deployment/kubernetes/kind/cluster.yaml
+  echo "Docker Desktop kind cluster '$cluster_name' is unavailable." >&2
+  echo "Select the kind provisioner in Docker Desktop Kubernetes settings." >&2
+  exit 2
 fi
 kind load docker-image "$image" --name "$cluster_name"
 
@@ -121,12 +138,14 @@ kubectl --context "$context" -n "$namespace" rollout status deployment/ai-suppor
 kubectl --context "$context" -n "$namespace" rollout status deployment/ai-support-streamlit \
   --timeout=180s
 
-curl --fail --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:28000/health
+api_url="${AI_SUPPORT_KUBERNETES_API_URL:-http://127.0.0.1:8000}"
+streamlit_url="${AI_SUPPORT_KUBERNETES_STREAMLIT_URL:-http://127.0.0.1:8501}"
+curl --fail --retry 30 --retry-delay 2 --retry-all-errors "${api_url}/health"
 AI_SUPPORT_DEMO_LOGIN_CODE="$AI_SUPPORT_DEMO_LOGIN_CODE" \
-  uv run python -m ai_support.deployment.verify --base-url http://127.0.0.1:28000
+  uv run python -m ai_support.deployment.verify --base-url "$api_url"
 
 echo
-echo "kind deployment and authenticated acceptance verification completed successfully."
-echo "API:       http://127.0.0.1:28000"
-echo "Streamlit: http://127.0.0.1:28501"
+echo "Docker Desktop Kubernetes deployment and acceptance verification completed successfully."
+echo "API:       ${api_url}"
+echo "Streamlit: ${streamlit_url}"
 echo "HPA:       kubectl --context ${context} -n ${namespace} get hpa,pods"

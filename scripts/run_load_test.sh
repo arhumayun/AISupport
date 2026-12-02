@@ -11,7 +11,7 @@ users="${1:-1}"
 duration="${2:-5m}"
 profile="${3:-mixed}"
 output="${4:-artifacts/performance/${profile}-${users}-users}"
-host="${AI_SUPPORT_LOAD_HOST:-http://127.0.0.1:28000}"
+host="${AI_SUPPORT_LOAD_HOST:-${AI_SUPPORT_KUBERNETES_API_URL:-http://127.0.0.1:8000}}"
 
 if [[ -z "${AI_SUPPORT_DEMO_LOGIN_CODE:-}" ]]; then
   echo "Export AI_SUPPORT_DEMO_LOGIN_CODE before running a load test." >&2

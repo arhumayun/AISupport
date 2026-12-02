@@ -21,7 +21,7 @@ spec:
         runAsGroup: 10001
       containers:
         - name: streamlit
-          image: uowd-ai-support:kind
+          image: uowd-ai-support:kubernetes
           imagePullPolicy: IfNotPresent
           command:
             - streamlit
@@ -72,5 +72,4 @@ spec:
     - name: http
       port: 8501
       targetPort: http
-      nodePort: 30501
-  type: NodePort
+  type: LoadBalancer

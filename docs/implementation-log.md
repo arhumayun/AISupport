@@ -139,3 +139,16 @@ not an end-to-end chatbot or production capacity benchmark.
   from one to three ready pods with zero request failures, and distributed probes across all pods.
   The warm three-pod p95 was 12 ms versus 17 ms for the one-pod baseline; this local result is not a
   production capacity claim.
+
+## 2026-12-02 - Docker Desktop Kubernetes migration
+
+- Migrated FastAPI and Streamlit from the separate `uowd-ai` cluster into Docker Desktop's managed
+  `docker-desktop` cluster so pods and their status are visible in the Docker Desktop Kubernetes UI.
+- Changed application exposure from standalone-kind host port mappings to Docker Desktop
+  `LoadBalancer` Services on localhost ports 8000 and 8501.
+- Retained the Compose PostgreSQL/pgvector, MLflow/MinIO, and Mailpit data plane and native macOS
+  Ollama. The duplicate Compose API and Streamlit containers remain stopped.
+- Installed Metrics Server in the Docker Desktop cluster and retained CPU HPA scaling from one to
+  three API replicas. The authenticated router/RAG/Ollama acceptance check passed after migration.
+- Removed the obsolete standalone cluster configuration and deleted only its compute node; Compose
+  data volumes were preserved.

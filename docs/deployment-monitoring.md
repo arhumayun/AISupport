@@ -40,9 +40,9 @@ ollama pull llama3.1:latest
 This is intentionally never automatic. Stop without deleting data using `docker compose
 down`. Delete named volumes only as an explicit data-destruction operation.
 
-For the optional kind deployment, HPA demonstration, concurrent Locust tests, and CPU/memory
-collection, follow `kubernetes-scaling.md`. Its bootstrap keeps Ollama native and scales only the
-application compute pods.
+For the Docker Desktop Kubernetes deployment, HPA demonstration, concurrent Locust tests, and
+CPU/memory collection, follow `kubernetes-scaling.md`. Its bootstrap keeps Ollama native and scales
+only the application compute pods, which are visible in Docker Desktop under `ai-support`.
 
 ## Verify and measure
 
