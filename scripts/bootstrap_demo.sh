@@ -44,12 +44,17 @@ fi
 
 docker compose config --quiet
 docker compose build api minio
-docker compose up -d postgres minio mailpit mlflow ollama
+docker compose up -d --remove-orphans postgres minio mailpit mlflow
 
+if ! command -v ollama >/dev/null 2>&1; then
+  echo "Native Ollama is required on the host but the ollama command was not found." >&2
+  exit 2
+fi
 if [[ "$pull_model" == true ]]; then
-  docker compose exec -T ollama ollama pull "$model"
-elif ! docker compose exec -T ollama ollama show "$model" >/dev/null 2>&1; then
-  echo "Ollama model '$model' is absent. Re-run with --pull-model to explicitly download it." >&2
+  ollama pull "$model"
+elif ! ollama show "$model" >/dev/null 2>&1; then
+  echo "Native Ollama model '$model' is absent or the server is stopped. Start Ollama and re-run" >&2
+  echo "with --pull-model to explicitly download the model." >&2
   exit 2
 fi
 

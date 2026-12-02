@@ -91,7 +91,7 @@ services:
       - --artifacts-destination
       - s3://mlflow
       - --allowed-hosts
-      - mlflow,mlflow:5000,localhost,localhost:5000,localhost:${AI_SUPPORT_MLFLOW_PORT:-5050},127.0.0.1,127.0.0.1:5000,127.0.0.1:${AI_SUPPORT_MLFLOW_PORT:-5050}
+      - mlflow,mlflow:5000,localhost,localhost:5000,localhost:${AI_SUPPORT_MLFLOW_PORT:-5050},127.0.0.1,127.0.0.1:5000,127.0.0.1:${AI_SUPPORT_MLFLOW_PORT:-5050},host.docker.internal,host.docker.internal:${AI_SUPPORT_MLFLOW_PORT:-5050}
     environment:
       MLFLOW_S3_ENDPOINT_URL: http://minio:9000
       AWS_ACCESS_KEY_ID: ${AI_SUPPORT_MINIO_USER:-ai-support-minio}
@@ -111,20 +111,6 @@ services:
       timeout: 5s
       retries: 20
     networks: [backend, admin]
-
-  ollama:
-    image: ollama/ollama:0.40.18
-    volumes:
-      - ollama-data:/root/.ollama
-    ports:
-      - "127.0.0.1:${AI_SUPPORT_OLLAMA_PORT:-11434}:11434"
-    healthcheck:
-      test: ["CMD", "ollama", "list"]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-    networks: [backend, admin]
-    <<: *app-security
 
   mailpit:
     image: axllent/mailpit:v1.34.0
@@ -146,7 +132,7 @@ services:
       AI_SUPPORT_DATABASE_URL: postgresql://ai_support:${AI_SUPPORT_POSTGRES_PASSWORD:-change-me-postgres}@postgres:5432/ai_support
       AI_SUPPORT_MLFLOW_TRACKING_URI: http://mlflow:5000
       AI_SUPPORT_ROUTER_MODEL_REFERENCE: ${AI_SUPPORT_ROUTER_MODEL_REFERENCE:-champion}
-      AI_SUPPORT_OLLAMA_HOST: ${AI_SUPPORT_OLLAMA_HOST:-http://ollama:11434}
+      AI_SUPPORT_OLLAMA_HOST: ${AI_SUPPORT_CONTAINER_OLLAMA_HOST:-http://host.docker.internal:11434}
       AI_SUPPORT_OLLAMA_MODEL: ${AI_SUPPORT_OLLAMA_MODEL:-llama3.1:latest}
       AI_SUPPORT_MAILPIT_HOST: mailpit
       AI_SUPPORT_MAILPIT_PORT: 1025
@@ -164,10 +150,10 @@ services:
         condition: service_healthy
       mlflow:
         condition: service_healthy
-      ollama:
-        condition: service_healthy
       mailpit:
         condition: service_started
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:${AI_SUPPORT_API_PORT:-8000}:8000"
     healthcheck:
@@ -250,6 +236,5 @@ volumes:
   grafana-data:
   huggingface-cache:
   minio-data:
-  ollama-data:
   postgres-data:
   prometheus-data:

@@ -10,13 +10,14 @@ knowledge release, profile record, and allowed tools.
 Browser -> Streamlit -> FastAPI authentication and audience policy
                          |-> student/staff TF-IDF router -> MLflow champion
                          |-> PostgreSQL FTS + pgvector -> RRF -> optional reranker
-                         |-> Ollama grounded answer -> citations
+                         |-> native Ollama grounded answer -> citations
                          |-> session-bound profile/course tools
                          |-> confirmed synthetic email -> Mailpit
                          `-> privacy-safe gap + human handoff
 
 Offline: seeded synthetic data -> DVC -> four Metaflow flows -> MLflow/MinIO
 Runtime: FastAPI metrics -> Prometheus rules/alerts -> provisioned Grafana dashboard
+Scale demo: kind Service -> 1-3 FastAPI pods <- CPU HPA/Metrics Server
 Storage: PostgreSQL/pgvector, MLflow PostgreSQL metadata, MinIO artifacts, named volumes
 ```
 
@@ -43,8 +44,8 @@ From a clean clone:
 
 1. Copy `.env.example` to `.env` and replace every password, the synthetic login code, and the
    session secret. Never commit `.env`.
-2. Run `./scripts/bootstrap_demo.sh --pull-model`. The flag is explicit authorization for the large
-   Ollama download; omit it on later runs when the named volume already contains the model.
+2. Start native Ollama and run `./scripts/bootstrap_demo.sh --pull-model`. The flag is explicit
+   authorization for the model download; omit it when the model is already installed locally.
 3. Open Streamlit at `http://127.0.0.1:8501`, MLflow at `http://127.0.0.1:5050`, Grafana at
    `http://127.0.0.1:3000`, and Mailpit at `http://127.0.0.1:8025`.
 
@@ -89,9 +90,19 @@ the 95% citation target but does not represent real departmental diversity.
 
 A 100-request sequential container probe of `/health` recorded zero errors, 0.678 ms p50, 1.315 ms
 p95, and 16.349 ms maximum latency on the arm64 development host. It proves container responsiveness,
-not the Assessment 2 six-second end-to-end chat target. A real Ollama integration test passed once
-against the locally installed model, but repeatable end-to-end load and throughput measurements remain
-required before production capacity claims.
+not the Assessment 2 six-second end-to-end chat target. A real Ollama integration test passed against
+the locally installed model. Locust now provides repeatable single- and multi-user router/RAG/chat
+profiles, although representative sustained chat measurements remain required before production
+capacity claims.
+
+The optional kind test scaled the API from one to three pods when average CPU reached 152% of the
+configured request against a 60% HPA target. A one-minute 20-user router baseline on one replica
+recorded 8,281 requests, zero failures, 140.11 requests/second, 4 ms p50, and 17 ms p95. With three
+warm replicas, the same client workload recorded 8,327 requests, zero failures, 140.78
+requests/second, 5 ms p50, and 12 ms p95. The load generator limited throughput at 20 users; a
+50-100-user, five-minute run is the documented capacity demonstration. Native Ollama remains one
+shared inference endpoint and is therefore measured separately from router/API scaling. Captured
+three-pod samples ranged from 77 to 469 millicores and 373 to 553 MiB per API pod.
 
 The clearest measured packaging bottleneck is the 5.34 GB unified image, caused by combining training,
 RAG, and serving dependencies. The first scaling step is to split trainer/indexer and runtime images.
@@ -170,8 +181,10 @@ the project does not invent a cloud price without those inputs.
 
 - Synthetic tickets and tiny RAG benchmarks make the perfect scores optimistic.
 - The groundedness metric is an evidence-term proxy, not expert factual review.
-- The stack is prepared locally rather than reachable beyond one developer machine.
-- End-to-end chat load, training duration, recovery time, and backup restoration are not yet measured.
+- The stack is prepared locally rather than reachable beyond one developer machine; kind is a
+  single-node scaling demonstration, not multi-node availability.
+- Representative sustained chat load, training duration, recovery time, and backup restoration are
+  not yet measured.
 - The second embedding profile and CrossEncoder are configurable but lack a recorded comparison run.
 - The full image is large, Ollama/model startup is hardware-dependent, and the first bootstrap is slow.
 - Alert notification delivery needs an institution-approved receiver.

@@ -111,6 +111,9 @@ def run_rag_pipeline(
 
 
 def load_latest_release(project_root: Path, audience: Audience) -> str:
+    configured = os.getenv(f"AI_SUPPORT_{audience.upper()}_RAG_RELEASE")
+    if configured:
+        return configured
     path = project_root / "artifacts" / "rag" / audience / "latest.json"
     if not path.is_file():
         raise FileNotFoundError(f"approved RAG release not found: {path}")

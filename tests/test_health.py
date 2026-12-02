@@ -11,6 +11,7 @@ def test_health_returns_typed_service_metadata() -> None:
     response = client.get("/health")
 
     assert response.status_code == 200
+    assert response.headers["X-AI-Support-Instance"]
     assert response.json() == {
         "status": "ok",
         "service": SERVICE_NAME,

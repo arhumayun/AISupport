@@ -64,6 +64,9 @@ def create_app() -> FastAPI:
         try:
             response = await call_next(request)
             status = response.status_code
+            response.headers["X-AI-Support-Instance"] = os.getenv(
+                "AI_SUPPORT_INSTANCE_ID", os.getenv("HOSTNAME", "local")
+            )
             return response
         finally:
             route = getattr(request.scope.get("route"), "path", "unmatched")
@@ -95,7 +98,7 @@ def create_app() -> FastAPI:
         return Response(content=payload, headers={"Content-Type": content_type})
 
     @application.post("/v1/auth/login", response_model=LoginResponse, tags=["authentication"])
-    async def login(payload: LoginRequest, request: Request) -> LoginResponse:
+    def login(payload: LoginRequest, request: Request) -> LoginResponse:
         """Exchange verified synthetic assessment credentials for a signed session."""
 
         service = request.app.state.auth_service
@@ -117,7 +120,7 @@ def create_app() -> FastAPI:
         response_model=RouterPredictionResponse,
         tags=["router"],
     )
-    async def predict_department(
+    def predict_department(
         audience: Literal["student", "staff"],
         payload: RouterPredictionRequest,
         request: Request,
@@ -154,7 +157,7 @@ def create_app() -> FastAPI:
         response_model=RAGSearchResponse,
         tags=["rag"],
     )
-    async def search_knowledge(
+    def search_knowledge(
         audience: Literal["student", "staff"],
         payload: RAGSearchRequest,
         request: Request,
@@ -190,7 +193,7 @@ def create_app() -> FastAPI:
         )
 
     @application.post("/v1/chat", response_model=AgentReply, tags=["chat"])
-    async def chat(
+    def chat(
         payload: ChatRequest,
         request: Request,
         principal: Annotated[Principal, Depends(current_principal)],
@@ -210,7 +213,7 @@ def create_app() -> FastAPI:
         response_model=EmailReceipt,
         tags=["chat"],
     )
-    async def confirm_action(
+    def confirm_action(
         action_id: str,
         request: Request,
         principal: Annotated[Principal, Depends(current_principal)],
@@ -230,7 +233,7 @@ def create_app() -> FastAPI:
             ) from error
 
     @application.post("/v1/feedback", response_model=FeedbackResponse, tags=["chat"])
-    async def feedback(
+    def feedback(
         payload: FeedbackRequest,
         request: Request,
         principal: Annotated[Principal, Depends(current_principal)],

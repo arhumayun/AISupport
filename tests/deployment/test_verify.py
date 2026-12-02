@@ -112,8 +112,35 @@ def test_request_json_reports_http_and_connection_errors(monkeypatch) -> None:
         "ai_support.deployment.verify.urllib.request.urlopen",
         lambda *_a, **_k: (_ for _ in ()).throw(OSError("down")),
     )
+    monkeypatch.setattr("ai_support.deployment.verify.time.sleep", lambda _seconds: None)
     with pytest.raises(RuntimeError, match="could not reach"):
         request_json("http://api:8000", "GET", "/check")
+
+
+def test_request_json_retries_transient_connection_failure(monkeypatch) -> None:
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            return b'{"status":"ok"}'
+
+    attempts = []
+
+    def open_request(*_args, **_kwargs):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise ConnectionResetError("rolling endpoint changed")
+        return Response()
+
+    monkeypatch.setattr("ai_support.deployment.verify.urllib.request.urlopen", open_request)
+    monkeypatch.setattr("ai_support.deployment.verify.time.sleep", lambda _seconds: None)
+
+    assert request_json("http://api:8000", "GET", "/health") == {"status": "ok"}
+    assert len(attempts) == 2
 
 
 def test_verify_main_reads_environment(monkeypatch, capsys) -> None:

@@ -8,13 +8,15 @@ There are two supported execution modes, and they do not produce the same runtim
 
 - The local `uv run` commands are useful for development and tests. They use PostgreSQL only when
   `AI_SUPPORT_DATABASE_URL` is set; otherwise the index exists only in memory for that process.
-- The Docker Compose commands are the deployment workflow. They inherit the private PostgreSQL,
-  MLflow, and shared artifact-volume configuration from the `api` service, so the running chatbot can
-  use the resulting index.
+- In the hybrid kind deployment, Docker Compose supplies PostgreSQL/pgvector, MLflow/MinIO, Mailpit,
+  and the temporary pipeline container. FastAPI and Streamlit run in Kubernetes, while native macOS
+  Ollama supplies inference.
 
 Use the Compose workflow below when updating the database used by the Streamlit chatbot. PostgreSQL
-is deliberately not published to the host, so running `uv run ai-support rag build` directly on the
-Mac does not automatically update the Compose database.
+is loopback-bound, and a local `uv run ai-support rag build` updates it only when the correct
+`AI_SUPPORT_DATABASE_URL` is explicitly exported. The temporary Compose container receives the
+deployment DSN and shared artifact volume automatically. Run these commands from the repository root
+on macOS, not inside a live API pod.
 
 ## Rebuild a deployed RAG release with Docker Compose
 
@@ -59,27 +61,55 @@ When a source document changes:
    `--no-deps` on a new Compose environment when Compose should start the declared dependencies.
 
 5. A passing promotion gate writes the release manifest and updates
-   `/app/artifacts/rag/<audience>/latest.json` in the shared `app-artifacts` volume. The running API
-   caches its retriever, so recreate only that container to load the selected release:
+   `/app/artifacts/rag/<audience>/latest.json` in the shared `app-artifacts` volume. Read the selected
+   student release ID:
 
    ```bash
-   docker compose up -d --no-deps --force-recreate api
+   student_release="$(
+     docker compose run --rm --no-deps api python -c \
+     "from pathlib import Path; from ai_support.rag.pipeline import load_latest_release; print(load_latest_release(Path('/app'), 'student'))" \
+     | tail -n 1
+   )"
+   echo "$student_release"
    ```
 
-   When the API uses Ollama installed natively on macOS, preserve that override either in `.env` or
-   on the command:
+6. For the kind deployment, update the runtime ConfigMap with the immutable release ID:
 
    ```bash
-   AI_SUPPORT_OLLAMA_HOST=http://host.docker.internal:11434 \
-     docker compose up -d --no-deps --force-recreate api
+   kubectl --context kind-uowd-ai -n ai-support \
+     patch configmap ai-support-runtime --type merge \
+     -p "{\"data\":{\"AI_SUPPORT_STUDENT_RAG_RELEASE\":\"${student_release}\"}}"
    ```
 
-   Rebuilding or recreating Streamlit is unnecessary when only RAG documents or indexes changed.
+   Use `AI_SUPPORT_STAFF_RAG_RELEASE` and a `staff_release` variable for the staff pipeline.
+
+7. The runtime caches its retriever. If documents alone changed, the indexed content is already in
+   PostgreSQL. If RAG configuration, application code, or dependencies changed, rebuild and load the
+   runtime image so query-time behavior matches the release:
+
+   ```bash
+   docker build -t uowd-ai-support:kind .
+   kind load docker-image uowd-ai-support:kind --name uowd-ai
+   ```
+
+8. Restart only the Kubernetes API deployment:
+
+   ```bash
+   kubectl --context kind-uowd-ai -n ai-support \
+     rollout restart deployment/ai-support-api
+   kubectl --context kind-uowd-ai -n ai-support \
+     rollout status deployment/ai-support-api --timeout=300s
+   ```
+
+   Rebuilding or restarting Streamlit is unnecessary when only the router or RAG release changes.
+   Do **not** use `docker compose up -d --no-deps --force-recreate api` in kind mode; that updates a
+   separate Compose API, not the Kubernetes deployment. For a Compose-only deployment, that original
+   command remains the correct way to recreate its API container.
 
 Verify the selected release, database rows, and API health:
 
 ```bash
-docker compose exec -T api \
+docker compose run --rm --no-deps api \
   cat /app/artifacts/rag/student/latest.json
 
 docker compose exec -T postgres psql -U ai_support -d ai_support -c \
@@ -89,7 +119,13 @@ docker compose exec -T postgres psql -U ai_support -d ai_support -c \
    GROUP BY r.release_id, r.audience, r.created_at
    ORDER BY r.created_at DESC;"
 
-curl --fail "http://127.0.0.1:${AI_SUPPORT_API_PORT:-8000}/health"
+curl --fail http://127.0.0.1:28000/health
+
+set -a
+source .env
+set +a
+uv run python -m ai_support.deployment.verify \
+  --base-url http://127.0.0.1:28000
 ```
 
 The pipeline output includes the Metaflow run ID, release ID, gate result, and MLflow run ID. Open
@@ -178,8 +214,9 @@ Student and staff benchmark JSONL files are independent. Each run records:
 
 The configurable gate currently requires Recall@K >= 0.80, MRR >= 0.75, and zero unauthorized
 retrieval. Passing releases are marked `candidate` and automatically become the selected release in
-`latest.json`. A running API does not hot-reload that file, so selecting a release takes effect after
-the API container or local API process is restarted.
+`latest.json`. A running API does not hot-reload release selection. Compose-only serving reads
+`latest.json`; kind serving reads the audience release ID from `ai-support-runtime`, so update its
+ConfigMap and restart the API Deployment as documented above.
 
 ## Provenance and restoration
 
@@ -191,12 +228,12 @@ the old immutable PostgreSQL rows and manifest are retained, run:
 ```bash
 docker compose run --rm --no-deps api \
   ai-support rag select-release --audience student --release-id <release-id>
-docker compose up -d --no-deps --force-recreate api
 ```
 
-For native macOS Ollama, include the `AI_SUPPORT_OLLAMA_HOST` override shown above on the second
-command. Selection changes only `latest.json`; it does not rebuild or copy vectors. If the old rows
-or manifest were deleted, restore the recorded DVC corpus and configuration and rebuild the release.
+Selection changes only `latest.json`; it does not rebuild or copy vectors. For kind, read the selected
+ID into `student_release`, patch `AI_SUPPORT_STUDENT_RAG_RELEASE`, and restart the Kubernetes API using
+the commands above. For Compose-only serving, recreate its API container. If the old rows or manifest
+were deleted, restore the recorded DVC corpus and configuration and rebuild the release.
 
 ## Verification
 
@@ -209,5 +246,6 @@ uv run dvc status
 
 The tests cover schema and metadata rejection, deterministic generation, all parsers and chunkers,
 embedding/reranking adapters, hybrid retrieval, citations, cross-audience denial, evaluation/gating,
-immutable manifests, PostgreSQL SQL/pgvector boundaries, and FastAPI contracts. The deployed Compose
-workflow additionally validates the real PostgreSQL/pgvector index using the commands above.
+immutable manifests, PostgreSQL SQL/pgvector boundaries, and FastAPI contracts. The hybrid workflow
+additionally validates the real Compose PostgreSQL/pgvector index through the Kubernetes API using
+the commands above.

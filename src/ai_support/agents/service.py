@@ -1,9 +1,9 @@
 """Application service for chat, email confirmation, and feedback."""
 
 from ai_support.agents.actions import (
-    FeedbackStore,
-    JsonlAuditStore,
-    PendingActionStore,
+    ActionStore,
+    AuditStore,
+    FeedbackRegistry,
 )
 from ai_support.agents.email import EmailSender
 from ai_support.agents.schema import AgentReply, EmailReceipt
@@ -20,10 +20,10 @@ class ChatService:
     def __init__(
         self,
         agent: AgentService,
-        actions: PendingActionStore,
+        actions: ActionStore,
         sender: EmailSender,
-        feedback: FeedbackStore,
-        audit: JsonlAuditStore,
+        feedback: FeedbackRegistry,
+        audit: AuditStore,
     ) -> None:
         self.agent = agent
         self.actions = actions
@@ -37,10 +37,11 @@ class ChatService:
         return reply
 
     def confirm_email(self, principal: Principal, action_id: str) -> EmailReceipt:
-        draft = self.actions.get(action_id, principal)
+        draft = self.actions.claim(action_id, principal)
         try:
             receipt = self.sender.send(draft)
         except (OSError, TimeoutError) as error:
+            self.actions.release(action_id, principal)
             EMAIL_FAILURES.labels(draft.department).inc()
             self.audit.record(
                 {
@@ -52,7 +53,7 @@ class ChatService:
                 }
             )
             raise EmailDeliveryError("synthetic email delivery failed") from error
-        self.actions.consume(action_id, principal)
+        self.actions.complete(action_id, principal)
         self.audit.record(
             {
                 "event": "department_email",

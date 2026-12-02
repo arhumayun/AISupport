@@ -9,13 +9,14 @@ complete build, model/index bootstrap, startup, and authenticated acceptance ver
 ./scripts/bootstrap_demo.sh --pull-model
 ```
 
-Omit `--pull-model` after the configured model is present in the Ollama volume. See
+Omit `--pull-model` after the configured model is installed in native Ollama. See
 `operations-report.md` for the release gate, alert thresholds, maintenance ownership, cost,
 limitations, and reflection.
 
 The application is available at Streamlit `127.0.0.1:8501` and FastAPI
 `127.0.0.1:8000`. MLflow (`5050`), MinIO (`9000`/`9001`), Prometheus (`9090`), Grafana
-(`3000`), Mailpit (`8025`/`1025`), and Ollama (`11434`) bind only to loopback. PostgreSQL is
+(`3000`) and Mailpit (`8025`/`1025`) bind only to loopback. Native Ollama listens on its normal
+loopback port (`11434`) and containers reach it through `host.docker.internal`. PostgreSQL is
 not published. Compose's `backend` network is internal; services with loopback ports also
 join a separate admin bridge because Docker cannot publish a port from an internal-only
 network. Replace the assessment passwords; the defaults are intentionally conspicuous and
@@ -30,14 +31,18 @@ on port `5000` inside the private Compose network.
 
 The first build compiles the pinned final MinIO release from its immutable official source
 commit because upstream withdrew public images. It also builds the API strictly from
-`uv.lock`. The API image runs as non-root UID/GID 10001. Install an Ollama model explicitly:
+`uv.lock`. The API image runs as non-root UID/GID 10001. Install a native Ollama model explicitly:
 
 ```bash
-docker compose exec ollama ollama pull llama3.1:latest
+ollama pull llama3.1:latest
 ```
 
 This is intentionally never automatic. Stop without deleting data using `docker compose
 down`. Delete named volumes only as an explicit data-destruction operation.
+
+For the optional kind deployment, HPA demonstration, concurrent Locust tests, and CPU/memory
+collection, follow `kubernetes-scaling.md`. Its bootstrap keeps Ollama native and scales only the
+application compute pods.
 
 ## Verify and measure
 
@@ -89,6 +94,7 @@ Neither path performs automatic rollback.
 - API waits for MLflow: inspect `docker compose logs postgres minio-init minio mlflow`.
 - RAG is unavailable: confirm PostgreSQL is healthy and the selected release was indexed into
   that database; a manifest alone is not an index backup.
-- Ollama errors: run `docker compose exec ollama ollama list` and install the configured model.
+- Ollama errors: run `ollama list`, verify `curl http://127.0.0.1:11434/api/version`, and install
+  the configured native model.
 - Mail is absent: only confirmed drafts are sent, and recipients must end in `example.test`.
 - Grafana is empty: call the API, then confirm Prometheus target health at `127.0.0.1:9090`.

@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -22,17 +23,25 @@ def request_json(
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    request = urllib.request.Request(
-        f"{base_url.rstrip('/')}{path}", data=body, headers=headers, method=method
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=120) as response:  # noqa: S310
-            return json.loads(response.read())
-    except urllib.error.HTTPError as error:
-        detail = error.read().decode(errors="replace")
-        raise RuntimeError(f"{method} {path} failed with HTTP {error.code}: {detail}") from error
-    except OSError as error:
-        raise RuntimeError(f"{method} {path} could not reach the API") from error
+    attempts = 5
+    for attempt in range(1, attempts + 1):
+        request = urllib.request.Request(
+            f"{base_url.rstrip('/')}{path}", data=body, headers=headers, method=method
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:  # noqa: S310
+                return json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            detail = error.read().decode(errors="replace")
+            message = f"{method} {path} failed with HTTP {error.code}: {detail}"
+            raise RuntimeError(message) from error
+        except OSError as error:
+            if attempt == attempts:
+                raise RuntimeError(
+                    f"{method} {path} could not reach the API after {attempts} attempts"
+                ) from error
+            time.sleep(2)
+    raise AssertionError("request retry loop exited unexpectedly")  # pragma: no cover
 
 
 def verify_deployment(

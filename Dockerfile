@@ -22,11 +22,12 @@ RUN groupadd --system --gid 10001 ai-support \
 WORKDIR /app
 
 COPY pyproject.toml uv.lock README.md ./
+RUN uv sync --locked --no-dev --no-install-project
 COPY src ./src
 COPY configs ./configs
 COPY data ./data
 
-RUN uv sync --locked --no-dev \
+RUN uv sync --locked --no-dev --offline \
     && mkdir -p /app/artifacts /app/.cache/huggingface \
     && chown -R ai-support:ai-support /app
 

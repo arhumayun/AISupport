@@ -8,7 +8,7 @@ from langgraph.graph import END, START, StateGraph
 from mlflow.exceptions import MlflowException
 from psycopg import Error as PsycopgError
 
-from ai_support.agents.actions import JsonlAuditStore, PendingActionStore
+from ai_support.agents.actions import ActionStore, AuditStore
 from ai_support.agents.llm import AnswerGenerator, LLMUnavailableError
 from ai_support.agents.profiles import SyntheticProfileStore
 from ai_support.agents.schema import AgentReply, Citation, EmailDraft
@@ -56,8 +56,8 @@ class AgentDependencies:
     router: DepartmentRouter
     knowledge: KnowledgeSearch
     llm: AnswerGenerator
-    actions: PendingActionStore
-    gap_store: JsonlAuditStore
+    actions: ActionStore
+    gap_store: AuditStore
     minimum_router_confidence: float = 0.55
 
 

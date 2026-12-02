@@ -13,8 +13,9 @@ Required components for the complete retrieval demo are:
 - Ollama with the configured model already installed;
 - Mailpit SMTP on the configured host/port for confirmed email tests.
 
-No model is pulled automatically. Phase 5 supplies these services through Docker Compose;
-see `deployment-monitoring.md` for startup and security boundaries.
+No model is pulled automatically. Phase 5 supplies the data services through Docker Compose and uses
+native Ollama on the host; see `deployment-monitoring.md` for startup and security boundaries. The
+optional kind deployment is documented in `kubernetes-scaling.md`.
 
 ## Start the applications
 
@@ -45,8 +46,9 @@ LangGraph policy code selects from this allow-list. Ollama only receives the que
 3. The assistant prepares a minimal draft with email addresses and long numeric identifiers redacted.
 4. The UI displays the complete draft and synthetic recipient.
 5. The user clicks **Confirm and send via Mailpit**.
-6. FastAPI verifies the action belongs to that exact session and is unexpired.
-7. SMTP delivery occurs, the action is consumed, and privacy-safe delivery metadata is audited.
+6. FastAPI verifies the action belongs to that exact session and atomically claims it in PostgreSQL.
+7. SMTP delivery occurs, the action is consumed, and privacy-safe delivery metadata is audited. This
+   shared state remains correct when the draft and confirmation reach different API pods.
 
 No real UOWD address is used, and no ServiceNow ticket is created.
 
@@ -77,4 +79,6 @@ AI_SUPPORT_TEST_OLLAMA_MODEL=llama3.1:latest \
   uv run pytest -q tests/agents/test_adapters.py::test_real_ollama_demo_model --no-cov
 ```
 
-The integration test never downloads a model. Mailpit SMTP behavior is unit-tested through the real Python email/SMTP adapter with a socket-boundary test double; live Compose integration follows in Phase 5.
+The integration test never downloads a model. Mailpit SMTP behavior is unit-tested through the real
+Python email/SMTP adapter with a socket-boundary test double and exercised by the deployment
+acceptance workflow.

@@ -124,3 +124,18 @@ not an end-to-end chatbot or production capacity benchmark.
   catalog after a future catalog exporter/database integration.
 - Ollama model weights are never pulled automatically. The operator must install the
   configured model before the full chatbot can answer.
+
+## 2026-12-01 - Local Kubernetes scaling extension
+
+- Removed the Ollama container and routed Compose and kind workloads to native macOS Ollama through
+  `host.docker.internal`; this materially improved local inference responsiveness.
+- Added a kind deployment for non-root FastAPI and Streamlit pods, Metrics Server, resource requests
+  and limits, readiness/liveness probes, and a CPU-based HPA from one to three API replicas.
+- Added Locust profiles for single-user, router, RAG, chat, and mixed load plus an automated
+  single-replica/scaling/warm-replica comparison.
+- Externalized pending confirmations, feedback ownership, and privacy-safe audit events to PostgreSQL
+  so side-effecting workflows remain correct when successive requests reach different pods.
+- A verified 20-user router run crossed the HPA target (152% observed versus 60% configured), scaled
+  from one to three ready pods with zero request failures, and distributed probes across all pods.
+  The warm three-pod p95 was 12 ms versus 17 ms for the one-pod baseline; this local result is not a
+  production capacity claim.

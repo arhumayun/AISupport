@@ -12,7 +12,7 @@ Streamlit -> FastAPI/auth -> audience policy -> student or staff workflow
 
 Offline: synthetic data -> DVC -> Metaflow -> MLflow -> approved artifacts
 Runtime: FastAPI/agents -> Prometheus -> Grafana
-Services: PostgreSQL/pgvector, Ollama, MinIO/local DVC storage, Mailpit
+Services: PostgreSQL/pgvector, native Ollama, MinIO/local DVC storage, Mailpit
 ```
 
 ## Phase boundaries
@@ -29,10 +29,15 @@ Only components listed as implemented are currently available.
 
 Compose separates the public application edge, a loopback-only admin bridge, and an internal
 backend network. FastAPI,
-Streamlit, PostgreSQL/pgvector, Ollama, MLflow, MinIO, Mailpit, Prometheus, and Grafana use
+Streamlit, PostgreSQL/pgvector, MLflow, MinIO, Mailpit, Prometheus, and Grafana use
 pinned release tags or source commits. PostgreSQL, MinIO, and the application use named
 volumes; MinIO stores MLflow artifacts while PostgreSQL stores its metadata. Prometheus
 scrapes only the API on the private network and Grafana provisions the checked-in dashboard.
+
+For the local scaling demonstration, kind runs a NodePort Service in front of one to three non-root
+FastAPI pods. Metrics Server feeds a CPU HorizontalPodAutoscaler. The pods reuse the Compose data
+plane and native macOS Ollama through `host.docker.internal`; Ollama is deliberately not containerized
+or multiplied by API scaling. PostgreSQL holds confirmation and feedback state shared by all pods.
 
 The runtime exports bounded-label request, routing, retrieval, LLM, citation, gap, tool,
 email, model-version, and knowledge-version series. The JSON Lines experiment catalog joins

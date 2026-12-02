@@ -6,7 +6,7 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
-from ai_support.agents.actions import JsonlAuditStore, PendingActionStore
+from ai_support.agents.actions import ActionStore, AuditStore
 from ai_support.agents.profiles import SyntheticProfileStore
 from ai_support.agents.schema import (
     CourseProgress,
@@ -76,7 +76,7 @@ def request_department_input(
     principal: Principal,
     department: str,
     message: str,
-    actions: PendingActionStore,
+    actions: ActionStore,
     now: datetime | None = None,
 ) -> EmailDraft:
     """Prepare, but never send, a synthetic department email draft."""
@@ -119,7 +119,7 @@ def record_knowledge_gap(
     query: str,
     department: str | None,
     reason: str,
-    store: JsonlAuditStore,
+    store: AuditStore,
 ) -> None:
     KNOWLEDGE_GAPS.labels(principal.audience, department or "unknown", reason).inc()
     store.record(

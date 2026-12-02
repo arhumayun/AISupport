@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-support-streamlit
+  namespace: ai-support
+  labels:
+    app.kubernetes.io/name: ai-support-streamlit
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ai-support-streamlit
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ai-support-streamlit
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+      containers:
+        - name: streamlit
+          image: uowd-ai-support:kind
+          imagePullPolicy: IfNotPresent
+          command:
+            - streamlit
+            - run
+            - src/ai_support/ui/app.py
+            - --server.address=0.0.0.0
+            - --server.port=8501
+            - --server.headless=true
+          env:
+            - name: AI_SUPPORT_API_URL
+              value: http://ai-support-api:8000
+          ports:
+            - name: http
+              containerPort: 8501
+          readinessProbe:
+            httpGet:
+              path: /_stcore/health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: temporary-files
+              mountPath: /tmp
+      volumes:
+        - name: temporary-files
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-support-streamlit
+  namespace: ai-support
+spec:
+  selector:
+    app.kubernetes.io/name: ai-support-streamlit
+  ports:
+    - name: http
+      port: 8501
+      targetPort: http
+      nodePort: 30501
+  type: NodePort

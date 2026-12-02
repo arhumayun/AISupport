@@ -16,6 +16,16 @@ Install exactly the locked environment:
 uv sync --locked
 ```
 
+There are two execution modes:
+
+- Local `uv run` commands are intended for development, unit tests, and isolated experiments.
+- In the hybrid kind deployment, PostgreSQL, MLflow/MinIO, and Mailpit remain in Docker Compose;
+  FastAPI and Streamlit run in Kubernetes; and router training runs in a temporary Compose `api`
+  container. Run the Compose commands from the repository root on macOS, not inside a live API pod.
+
+The Compose `api` image supplies the locked offline pipeline environment. It does not need to run as
+a long-lived web container when the application is served by Kubernetes.
+
 Generate both source datasets and refresh their DVC pointers:
 
 ```bash
@@ -67,6 +77,73 @@ uv run mlflow server \
 
 Do not expose this development server publicly.
 
+For the hybrid deployment, use the already bootstrapped Compose MLflow service instead. Display its
+configured host URL with:
+
+```bash
+set -a
+source .env
+set +a
+echo "http://127.0.0.1:${AI_SUPPORT_MLFLOW_PORT:-5050}"
+```
+
+## Train and deploy a router to kind
+
+Keep the required data plane running:
+
+```bash
+docker compose up -d postgres minio mlflow mailpit
+```
+
+Build the pipeline image and train one audience in a temporary container:
+
+```bash
+docker compose build api
+docker compose run --rm --no-deps api \
+  ai-support router train --audience student
+```
+
+The validation gate registers a passing model as `candidate`; it does not silently replace the
+approved runtime model. Inspect the MLflow run, then explicitly promote it:
+
+```bash
+docker compose run --rm --no-deps api \
+  ai-support router approve --audience student --model-reference candidate
+```
+
+The API pods cache loaded models. Restart them so each replica resolves the new `champion` alias:
+
+```bash
+kubectl --context kind-uowd-ai -n ai-support \
+  rollout restart deployment/ai-support-api
+kubectl --context kind-uowd-ai -n ai-support \
+  rollout status deployment/ai-support-api --timeout=300s
+```
+
+Do **not** run `docker compose up -d --no-deps --force-recreate api` for the kind deployment. That
+starts or replaces a separate Compose API and does not update the Kubernetes pods.
+
+Pure retraining does not require a new Kubernetes image because the model is loaded from MLflow. If
+application code, dependencies, or runtime router configuration changed, also rebuild and load the
+kind image before restarting:
+
+```bash
+docker build -t uowd-ai-support:kind .
+kind load docker-image uowd-ai-support:kind --name uowd-ai
+```
+
+Verify the authenticated vertical slice after the rollout:
+
+```bash
+set -a
+source .env
+set +a
+uv run python -m ai_support.deployment.verify \
+  --base-url http://127.0.0.1:28000
+```
+
+Replace `student` with `staff` for the independent staff router.
+
 ## Promotion and rollback
 
 Promotion is a separate approval action:
@@ -92,6 +169,8 @@ uv run ai-support router predict \
 ```
 
 The same commands apply to staff. Automatic production rollback is intentionally not implemented.
+For a kind rollback, run the approval command in the one-off Compose container with the required
+explicit version, then restart `deployment/ai-support-api` using the commands above.
 
 ## Reproduction record
 

@@ -3,7 +3,14 @@
 import os
 from pathlib import Path
 
-from ai_support.agents.actions import FeedbackStore, JsonlAuditStore, PendingActionStore
+from ai_support.agents.actions import (
+    FeedbackStore,
+    JsonlAuditStore,
+    PendingActionStore,
+    PostgresAuditStore,
+    PostgresFeedbackStore,
+    PostgresPendingActionStore,
+)
 from ai_support.agents.email import MailpitEmailSender
 from ai_support.agents.llm import OllamaAnswerGenerator
 from ai_support.agents.profiles import SyntheticProfileStore
@@ -51,9 +58,14 @@ def create_phase4_services(project_root: Path):
     knowledge: KnowledgeSearch = (
         RAGService(project_root, database_url) if database_url else UnavailableKnowledgeSearch()
     )
-    actions = PendingActionStore()
-    audit = JsonlAuditStore(project_root / "artifacts" / "app" / "audit.jsonl")
-    feedback = FeedbackStore(audit)
+    if database_url:
+        actions = PostgresPendingActionStore(database_url)
+        audit = PostgresAuditStore(database_url)
+        feedback = PostgresFeedbackStore(database_url, audit)
+    else:
+        actions = PendingActionStore()
+        audit = JsonlAuditStore(project_root / "artifacts" / "app" / "audit.jsonl")
+        feedback = FeedbackStore(audit)
     dependencies = AgentDependencies(
         profiles=profiles,
         router=router,

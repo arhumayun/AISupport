@@ -12,6 +12,7 @@ Not available yet. The final submission will include a public, no-sign-in demo l
 - Git
 - Docker Desktop or Docker Engine with Compose v2
 - At least 15 GB free disk space for the unified image, service images, caches, and model weights
+- Native Ollama with the selected model installed (Ollama is not run in Docker)
 - macOS or Linux (Windows users should use WSL for the documented shell commands)
 
 UV installs the pinned Python 3.12 runtime when needed. PyCharm can use `.venv/bin/python` after synchronization.
@@ -126,13 +127,28 @@ bootstrap is one command:
 ./scripts/bootstrap_demo.sh --pull-model
 ```
 
-`--pull-model` is explicit authorization to download the configured Ollama model; omit it on a later
-verification when the model exists in the persistent volume. Existing selected immutable RAG releases
+`--pull-model` is explicit authorization to download the configured model into native Ollama; omit it
+on a later verification when the model is already installed on the Mac. Existing immutable RAG releases
 are reused and the acceptance probe confirms their database indexes are still present. The command
 builds the images, starts infrastructure, trains
 and approves both routers, builds both PostgreSQL RAG indexes, starts the application/monitoring
 services, and runs an authenticated cited-answer acceptance probe. It stops immediately if a gate or
 verification fails.
+
+### Run and scale with local Kubernetes
+
+Docker Desktop plus kind can run one to three API pods while continuing to use native macOS Ollama:
+
+```bash
+./scripts/bootstrap_kind.sh
+./scripts/demonstrate_kind_scaling.sh 50 5m router
+```
+
+The kind endpoints are FastAPI `http://127.0.0.1:28000` and Streamlit
+`http://127.0.0.1:28501`. The demonstration records single-replica, scaling-transition, and warm
+three-replica Locust results and proves traffic distribution with a per-pod response header. See
+`docs/kubernetes-scaling.md` for prerequisites, observation commands, measured results, native
+Ollama limitations, and cleanup.
 
 The lockfile-based API image runs as non-root UID/GID 10001. The chatbot is at
 `http://127.0.0.1:8501`; FastAPI is at `http://127.0.0.1:8000`. Administrative services bind
@@ -227,6 +243,7 @@ curl --fail -X POST http://127.0.0.1:8000/v1/rag/student/search \
 │   ├── router-pipeline.md        # Execution, tracking, reproduction, rollback
 │   ├── implementation-log.md     # Changes from the Assessment 2 design
 │   ├── deployment-monitoring.md  # Compose, telemetry, performance, and rollback
+│   ├── kubernetes-scaling.md      # kind, Locust, HPA threshold, and native Ollama
 │   ├── operations-report.md       # Complete Assessment 3 deployment/operations report
 │   ├── evidence/                  # Tracked DVC, MLflow, Metaflow, and run provenance
 │   └── reference/                # Supplied assessment PDFs
@@ -243,6 +260,9 @@ curl --fail -X POST http://127.0.0.1:8000/v1/rag/student/search \
 ├── tests/rag/                    # RAG policy, adapter, pipeline, and API tests
 ├── tests/router/                 # Router unit, API, and registry tests
 ├── scripts/bootstrap_demo.sh     # One-command clean-clone bootstrap and acceptance
+├── scripts/bootstrap_kind.sh     # Hybrid kind deployment and acceptance
+├── scripts/run_load_test.sh      # Locust single/concurrent-user test
+├── scripts/demonstrate_kind_scaling.sh # One-to-three-pod HPA demonstration
 ├── pyproject.toml                # Dependencies and tool configuration
 ├── compose.yaml                  # Private-network assessment service stack
 ├── Dockerfile                    # UV-locked non-root application image
@@ -265,7 +285,8 @@ curl --fail -X POST http://127.0.0.1:8000/v1/rag/student/search \
 - **FastAPI and Pydantic** expose typed authentication, routing, retrieval, chat, action, and feedback contracts.
 - **pytest, HTTPX2, and Ruff** provide automated behavioral, integration, lint, formatting, and coverage checks.
 - **Prometheus and Grafana** collect genuine runtime telemetry and provision a versioned dashboard.
-- **Docker Compose** runs the assessment services with named storage and private backend networking.
+- **Docker Compose** runs the assessment data/monitoring services with named storage and private networking.
+- **kind/Kubernetes** runs the optional horizontally scaled API and Streamlit demonstration.
 - **GitHub Actions** repeats the locked installation, quality checks, Compose validation, real image build, non-root assertion, and container health smoke test on pushes and pull requests.
 
 The assessment deployment is single-host and intentionally does not claim production TLS,

@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from ai_support.rag.config import load_rag_config
-from ai_support.rag.pipeline import run_rag_pipeline
+from ai_support.rag.pipeline import load_latest_release, run_rag_pipeline
 from ai_support.rag.repository import InMemoryRAGRepository
 from ai_support.rag.sample_data import generate_sample_corpus
 
@@ -57,3 +57,11 @@ def test_pipeline_registers_immutable_candidate_manifest(tmp_path: Path) -> None
     assert (config.release_dir / f"{result.release_id}.json").is_file()
     assert (config.release_dir.parent / "latest.json").is_file()
     assert repository.manifests[result.release_id]["status"] == "candidate"
+
+
+def test_runtime_release_can_be_supplied_without_local_artifacts(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("AI_SUPPORT_STUDENT_RAG_RELEASE", "student-release-from-environment")
+
+    assert load_latest_release(tmp_path, "student") == "student-release-from-environment"
