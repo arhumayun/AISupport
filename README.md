@@ -130,11 +130,12 @@ Copy `.env.example` to `.env` and replace all placeholder credentials. The compl
 bootstrap is one command:
 
 ```bash
-./scripts/bootstrap_demo.sh --pull-model
+./scripts/bootstrap_demo.sh
 ```
 
-`--pull-model` is explicit authorization to download the configured model into native Ollama; omit it
-on a later verification when the model is already installed on the Mac. Existing immutable RAG releases
+The system uses the Ollama installed natively on the host (Ollama is not run in Docker), so the
+configured model must already be installed there (for example `ollama pull <model>`); the script
+fails with a clear message if it is missing. Existing immutable RAG releases
 are reused and the acceptance probe confirms their database indexes are still present. The command
 builds the images, starts infrastructure, trains
 and approves both routers, builds both PostgreSQL RAG indexes, starts the application/monitoring
